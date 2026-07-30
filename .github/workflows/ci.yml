@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  # In CI, `velto` is the Postgres bootstrap role (superuser), unlike the
+  # least-privilege setup docs describe for real environments — acceptable
+  # here since the whole container is thrown away after the run. This lets
+  # scripts/provision-roles.sql (ALTER DEFAULT PRIVILEGES FOR ROLE velto ...)
+  # work unmodified.
+  DATABASE_URL: postgresql://velto:velto@localhost:5432/velto_ci?schema=public
+  DATABASE_SYSTEM_URL: postgresql://velto_system:velto_system@localhost:5432/velto_ci?schema=public
+  REDIS_URL: redis://localhost:6379
+  JWT_ACCESS_SECRET: ci-only-secret-not-for-real-use
+  SEED_DEMO_PASSWORD: Velto#CI2026
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: velto
+          POSTGRES_PASSWORD: velto
+          POSTGRES_DB: velto_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U velto"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm --filter @velto/database run generate
+
+      - name: Run migrations
+        run: pnpm --filter @velto/database exec prisma migrate deploy
+
+      - name: Provision BYPASSRLS system role
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/database/scripts/provision-roles.sql
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # 6.10 / SEC-001..005: cross-tenant isolation tests must run in CI and
+      # block merge — this is what packages/database/src/__tests__ enforces.
+      - name: Unit & isolation tests
+        run: pnpm run test
+
+      - name: Dependency vulnerability scan
+        run: pnpm audit --audit-level=critical
+        continue-on-error: true # advisory for now — tighten once the dep tree is stable
+
+      - name: Build
+        run: pnpm run build

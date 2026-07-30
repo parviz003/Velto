@@ -1,0 +1,26 @@
+{
+  "App": {
+    "name": "Velto",
+    "tagline": "Платформа продаж — от телефона агента до склада и бухгалтерии без разрывов"
+  },
+  "Common": {
+    "loading": "Загрузка...",
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "search": "Поиск",
+    "export": "Экспорт в Excel",
+    "somUnit": "сум"
+  },
+  "Nav": {
+    "dashboard": "Главная",
+    "orders": "Заказы",
+    "customers": "Клиенты",
+    "receivables": "Дебиторская задолженность",
+    "products": "Товары",
+    "reports": "Отчёты",
+    "settings": "Настройки"
+  },
+  "LanguageSwitcher": {
+    "label": "Язык"
+  }
+}

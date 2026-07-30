@@ -1,0 +1,26 @@
+{
+  "App": {
+    "name": "Velto",
+    "tagline": "Agent telefonidan omborga va buxgalteriyaga uzluksiz o'tadigan savdo platformasi"
+  },
+  "Common": {
+    "loading": "Yuklanmoqda...",
+    "save": "Saqlash",
+    "cancel": "Bekor qilish",
+    "search": "Qidirish",
+    "export": "Excelga eksport",
+    "somUnit": "so'm"
+  },
+  "Nav": {
+    "dashboard": "Bosh sahifa",
+    "orders": "Buyurtmalar",
+    "customers": "Mijozlar",
+    "receivables": "Qarzdorlik",
+    "products": "Mahsulotlar",
+    "reports": "Hisobotlar",
+    "settings": "Sozlamalar"
+  },
+  "LanguageSwitcher": {
+    "label": "Til"
+  }
+}

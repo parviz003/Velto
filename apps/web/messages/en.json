@@ -1,0 +1,26 @@
+{
+  "App": {
+    "name": "Velto",
+    "tagline": "A sales platform that flows from the agent's phone to the warehouse and accounting without gaps"
+  },
+  "Common": {
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "search": "Search",
+    "export": "Export to Excel",
+    "somUnit": "UZS"
+  },
+  "Nav": {
+    "dashboard": "Dashboard",
+    "orders": "Orders",
+    "customers": "Customers",
+    "receivables": "Receivables",
+    "products": "Products",
+    "reports": "Reports",
+    "settings": "Settings"
+  },
+  "LanguageSwitcher": {
+    "label": "Language"
+  }
+}
