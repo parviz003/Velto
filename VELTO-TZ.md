@@ -1,7 +1,7 @@
 # VELTO — Texnik Topshiriq (Yagona hujjat)
 
 > **Mahsulot:** Velto — O'zbekiston distribyutorlari uchun savdo va distribyutsiya boshqaruv platformasi
-> **Hujjat versiyasi:** 3.0 (birlashtirilgan)
+> **Hujjat versiyasi:** 3.2 (birlashtirilgan)
 > **Sana:** 2026-yil iyul
 > **Holat:** Ishlab chiqishga tayyor — **hozirgi reliz: v1.0 MVP**
 > **Manba hujjatlar:** `VELTO-TZ-MASTER.md` (v2.0) + `VELTO-TZ-v1.0-MVP.md` — bu ikkalasi birlashtirilib, shu yagona faylga aylantirildi. Bundan buyon faqat shu fayl yuritiladi.
@@ -47,6 +47,11 @@ Bu hujjat ikki qismdan iborat va ular **aralashtirilmaydi**:
 | 2.0 (Master) | 2026-07 | To'liq qayta ishlash: bozor tahlili, Customer/qarzdorlik/agent/marshrut domeni, komplayens (EHF, markirovka), NFR/SEC kengaytirildi, versiya yo'l xaritasi |
 | v1.0-MVP | 2026-07 | Master'dan kelib chiquvchi, faqat MVP relizga tegishli qisqa hujjat |
 | **3.0** | **2026-07** | **Master va MVP hujjatlari bitta faylga birlashtirildi. MVP to'liq UI talabi bilan aniqlashtirildi. AI-agent qurish qoidasi (0-bo'lim) qo'shildi.** |
+| **3.1** | **2026-08** | **4.1: rollar 9 tadan 6 taga qisqartirildi — `SUPERVISOR`, `OPERATOR`, `VIEWER` olib tashlandi (qayta ishlatilmaydi); `OWNER`→"Admin", `SALES_DIRECTOR`→"Direktor" nomi o'zgardi (kod barqaror qoldi). 11.5 demo seed shunga mos yangilandi.** |
+| **3.2** | **2026-08** | **Mijoz talabi bilan qorong'i rejim v1.1'dan MVP-v1.0'ga ko'chirildi (5.4, 9.5, 12-bo'lim v1.1 ro'yxati yangilandi) va `apps/web`da amalga oshirildi (`next-themes`, yorug'/qorong'i/tizim, topbar'da almashtirgich).** |
+| **3.3** | **2026-08** | **Mijoz talabi bilan yana bir soddalashtirish bosqichi: (1) buyurtmada ombordagi qoldiqdan oshgan miqdorga mini-app aniq raqam bilan ogohlantiradi (8.1); (2) tashrif GPS tekshiruvi qat'iylashtirildi — 150m'dan uzoqda "sabab" bilan o'tib bo'lmaydi (`reasonIfFar` olib tashlandi), Yandex Maps xaritasi qo'shildi, yangi "marshrutni tugatish" amali va `RouteRun` modeli (6.8, 9.4); (3) kredit limiti va `ON_HOLD` tasdiqlash bosqichi butunlay olib tashlandi — endi bitta oddiy `CONFIRMED` bosqichi (`Customer.creditLimit`, `OrderStatus.ON_HOLD` sxemadan o'chirildi, 8.1, 8.7); (4) INN/tin maydoni `Company`/`Customer`/`Supplier`dan olib tashlandi, dublikat aniqlash endi faqat telefon/koordinata/nom bo'yicha (6.3); (5) 4.1: `SALES_AGENT` ko'rsatiladigan nomi "Savdo agenti"dan "Agent"ga o'zgardi; (6) marshrut ekranida kun nomi bilan birga sana ham ko'rsatiladi (9.4); (7) 4 asosiy hisobotning barchasi uchun Excel eksport qo'shildi (`/reports/{sales,agents,overview}/export`, 9.2/11.1 andozasi bo'yicha).** |
+| **3.4** | **2026-08** | **Mijoz talabi bilan rollar ro'yxati 5 taga qisqartirildi: `ACCOUNTANT` (Buxgalter) olib tashlandi — kompaniya uchun alohida hisob shart emas, 1C eksportini endi Admin (`OWNER`) ishga tushiradi (4.1, 11.5 seed va `ROLE_PERMISSIONS` shunga mos yangilandi). `SALES_DIRECTOR` ko'rsatiladigan nomi "Direktor"dan "Director"ga o'zgardi.** |
+| **3.5** | **2026-08** | **Mijoz talabi bilan `ACCOUNTANT` (Buxgalter) roli qayta tiklandi (3.4'da olib tashlangan edi) — 4.1 rol jadvali, 11.5 seed, `bootstrap-owner.ts` va uch tilning `roles` lokalizatsiyasi (uz/ru/en) yana 6 rolga qaytarildi.** |
 
 ### Tasdiqlanmagan taxminlar (birinchi 5 mijozdan keyin qayta tekshiriladi)
 
@@ -177,17 +182,20 @@ Sinov: 14 kun bepul, karta talab qilinmaydi, **mijozning o'z ma'lumoti bilan** i
 | Rol | Kod | Vazifasi | Interfeys |
 |---|---|---|---|
 | Platforma admini | `PLATFORM_ADMIN` | Tenantlar, tariflar | Web (alohida panel) — `[v1.1]` to'liq UI, MVP'da faqat DB darajasida |
-| Egasi | `OWNER` | To'liq huquq, moliya, sozlamalar | Web |
-| Savdo direktori | `SALES_DIRECTOR` | Reja, agentlar, analitika | Web + mobil |
-| Supervayzer | `SUPERVISOR` | Guruh, marshrut, dala nazorati | Mobil + web |
-| Savdo agenti | `SALES_AGENT` | Tashrif, buyurtma, pul yig'ish | **Telegram Mini App** |
-| Operator | `OPERATOR` | Telefon buyurtmalari | Web |
+| Admin | `OWNER` | To'liq huquq, moliya, sozlamalar | Web |
+| Director | `SALES_DIRECTOR` | Reja, agentlar, analitika, buyurtma tasdiqlash | Web + mobil |
+| Agent | `SALES_AGENT` | Tashrif, buyurtma, pul yig'ish | **Telegram Mini App** |
 | Omborchi | `WAREHOUSE` | Qabul, chiqarish | Web |
 | Kassir | `CASHIER` | To'lov qabul qilish, kassa smenasi | Web |
 | Buxgalter | `ACCOUNTANT` | 1C eksport, hisobotlar | Web |
-| Kuzatuvchi | `VIEWER` | Faqat o'qish | Web |
 
 Rollar tizimli (`isSystem`) — MVP'da tayyor rollar bilan ishlaydi. **Maxsus rol yaratish UI** — `[v1.1]`.
+
+> **3.1 soddalashtirish:** dastlabki 9 ta rol (+`PLATFORM_ADMIN`) 6 taga qisqartirildi — `SUPERVISOR` (ruxsatlari deyarli to'liq `SALES_DIRECTOR` ichida edi, 8–40 agentli ICP'da alohida guruh boshqaruvchisi shart emas), `OPERATOR` (telefon buyurtmasini endi Direktor/Admin qabul qiladi) va `VIEWER` (foydalanuvchisi/persona'si yo'q edi) olib tashlandi — oddiy foydalanuvchi rol tanlashda adashmasligi uchun. `OWNER`/`SALES_DIRECTOR`/`SALES_AGENT` kod nomlari o'zgarmadi (kod ularga bog'liq), faqat ko'rsatiladigan nomi Admin/Direktor/Agent bo'ldi.
+>
+> **3.4 soddalashtirish:** `SALES_DIRECTOR` ko'rsatiladigan nomi "Direktor"dan "Director"ga o'zgardi. (`ACCOUNTANT` roli shu bosqichda vaqtincha olib tashlangan, keyin mijoz talabi bilan qayta tiklandi — 3.5'ga qarang.)
+>
+> **3.5:** `ACCOUNTANT` (Buxgalter) roli mijoz talabi bilan qayta tiklandi (3.4'da olib tashlangan edi).
 
 ### 4.2 Personalar
 
@@ -224,12 +232,12 @@ Bitta distribyutor kompaniya Velto'dan foydalanib **butun savdo siklini** bajara
 
 | Modul | Kiradi |
 |---|---|
-| M01 Mijozlar | Mijoz, nuqta, geokoordinata, kredit limiti, agentga biriktirish, dublikat aniqlash, bloklash |
+| M01 Mijozlar | Mijoz, nuqta, geokoordinata, agentga biriktirish, dublikat aniqlash (telefon/koordinata/nom), bloklash |
 | M02 Katalog | Mahsulot, qadoq (dona/blok/quti), rasm, narx ro'yxatlari, QQS, minimal narx |
-| M03 Ombor | Qoldiq (mavjud/rezerv/erkin), harakatlar, rezerv, konkurentlik himoyasi (row lock) |
-| M04 Sotish | Buyurtma to'liq sikli, qisman bajarish, hujjat raqamlash |
+| M03 Ombor | Qoldiq (mavjud/rezerv/erkin), harakatlar, rezerv, konkurentlik himoyasi (row lock), buyurtmada qoldiqdan oshganda ogohlantirish |
+| M04 Sotish | Buyurtma to'liq sikli (bitta oddiy tasdiqlash bosqichi — kredit limiti/ON_HOLD yo'q), qisman bajarish, hujjat raqamlash |
 | M05 Moliya | Qisman to'lov, FIFO taqsimlash, qarz, aging, kassa smenasi |
-| M06 Dala | Marshrut, tashrif, GPS tekshiruvi, **to'liq offline** |
+| M06 Dala | Marshrut (kun + sana), tashrif, qat'iy GPS tekshiruvi (150m, sababsiz o'tib bo'lmaydi), marshrutni tugatish, Yandex xarita |
 | M09 Xaridlar | Yetkazib beruvchi, xarid buyurtmasi, qabul (soddalashtirilgan) |
 | M11 Analitika | Dashboard, 4 asosiy hisobot, Excel eksport |
 | M12 Integratsiya | 1C eksport (bir tomonlama), Telegram Bot API |
@@ -251,7 +259,7 @@ Har bir qo'shimcha — relizning kechikishi:
 - ❌ Partiya va yaroqlilik muddati → `[v1.2]`
 - ❌ Akt sverka PDF → `[v1.1]`
 - ❌ 1C'dan import, ikki tomonlama sinx → `[v1.1]`
-- ❌ Qorong'i rejim, React Native, hisobot konstruktori, maxsus rol yaratish UI, audit filtr UI → keyingi relizlar
+- ❌ React Native, hisobot konstruktori, maxsus rol yaratish UI, audit filtr UI → keyingi relizlar
 
 ---
 
@@ -286,7 +294,6 @@ model Company {
   tenantId       String   @db.Uuid
   name           String
   legalName      String?
-  tin            String?               // INN
   phone          String?
   address        String?
   currency       String   @default("UZS")
@@ -342,13 +349,11 @@ model Customer {
   companyId       String   @db.Uuid
   code            String
   name            String
-  tin             String?
   phone           String?
   contactPerson   String?
   priceListId     String?  @db.Uuid
-  creditLimit     Decimal  @default(0) @db.Decimal(18,2)
   paymentTermDays Int      @default(0)
-  isBlocked       Boolean  @default(false)
+  isBlocked       Boolean  @default(false)                 // qo'lda bloklash — kredit limitiga bog'liq emas
   blockReason     String?
   cachedBalance   Decimal  @default(0) @db.Decimal(18,2)   // proyeksiya, 6.7-bo'lim
   isActive        Boolean  @default(true)
@@ -356,7 +361,6 @@ model Customer {
   outlets         Outlet[]
   @@unique([companyId, code])
   @@index([companyId, name])
-  @@index([companyId, tin])
 }
 
 model Outlet {
@@ -379,7 +383,7 @@ model Outlet {
 enum OutletType { SHOP MINIMARKET SUPERMARKET BAZAAR HORECA WAREHOUSE OTHER }
 ```
 
-**Domen qoidasi (F-M01, hammasi M):** mijoz to'laqonli obyekt — matn maydoni emas. Dublikat aniqlash INN, telefon, koordinata (50m radius) va nom o'xshashligi bo'yicha ogohlantirish beradi. Mijoz kartochkasida: joriy qarz, oxirgi 10 buyurtma, oxirgi to'lov, tashriflar tarixi.
+**Domen qoidasi (F-M01, hammasi M):** mijoz to'laqonli obyekt — matn maydoni emas. Dublikat aniqlash telefon, koordinata (50m radius) va nom o'xshashligi bo'yicha ogohlantirish beradi (INN/tin maydoni soddalashtirish bosqichida loyihadan olib tashlandi). Mijoz kartochkasida: joriy qarz, oxirgi 10 buyurtma, oxirgi to'lov, tashriflar tarixi.
 
 ### 6.4 Katalog va narxlar
 
@@ -492,8 +496,9 @@ model SalesOrderLine {
   order         SalesOrder @relation(fields: [orderId], references: [id])
 }
 
-enum OrderStatus { DRAFT SUBMITTED ON_HOLD CONFIRMED SHIPPED DELIVERED CLOSED CANCELLED }
-// MVP'da PICKING holati ishlatilmaydi (logistika moduli v1.1) — CONFIRMED to'g'ridan DELIVERED'ga o'tishi mumkin
+enum OrderStatus { DRAFT SUBMITTED CONFIRMED SHIPPED DELIVERED CLOSED CANCELLED }
+// MVP'da PICKING holati ishlatilmaydi (logistika moduli v1.1) — CONFIRMED to'g'ridan DELIVERED'ga o'tishi mumkin.
+// ON_HOLD (kredit limiti/supervayzer tasdig'i) soddalashtirish bosqichida olib tashlandi — SUBMITTED → CONFIRMED bitta oddiy tasdiqlash bosqichi.
 
 model Invoice {
   id         String   @id @default(uuid()) @db.Uuid
@@ -566,6 +571,18 @@ Balans = Σ(Invoice.total) − Σ(PaymentAllocation.amount)
 model Route     { id String @id @default(uuid()) @db.Uuid; companyId String @db.Uuid; agentId String @db.Uuid; weekday Int /* 1-7 */; name String }
 model RouteStop { id String @id @default(uuid()) @db.Uuid; routeId String @db.Uuid; outletId String @db.Uuid; sortOrder Int }
 
+// Bir kunlik "marshrutni tugatish" holati — Route o'zi haftalik shablon
+// (bitta kalendar sanaga bog'lanmagan), shuning uchun har bir kun uchun
+// alohida RouteRun yozuvi kerak.
+model RouteRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  routeId     String    @db.Uuid
+  date        DateTime  @db.Date
+  completedAt DateTime?
+  @@unique([routeId, date])
+}
+
 model Visit {
   id           String    @id @default(uuid()) @db.Uuid
   companyId    String    @db.Uuid
@@ -575,8 +592,7 @@ model Visit {
   endedAt      DateTime?
   latitude     Decimal   @db.Decimal(10,7)
   longitude    Decimal   @db.Decimal(10,7)
-  gpsOk        Boolean             // 150m radiusda bo'lganmi
-  reasonIfFar  String?             // agar 150m'dan uzoq bo'lsa
+  gpsOk        Boolean?            // null = nuqtada koordinata yo'q (tekshirib bo'lmaydi); true/false = 150m radiusda tekshirildi
   outcome      VisitOutcome
   noOrderReason String?
   clientId     String?   @unique
@@ -584,6 +600,10 @@ model Visit {
 
 enum VisitOutcome { ORDERED NO_ORDER }
 ```
+// Qat'iy qoida (9.4-follow-up): 150m'dan uzoqda tashrifni "sabab" bilan
+// o'tkazib yuborib bo'lmaydi — reasonIfFar maydoni olib tashlandi. Nuqtada
+// koordinata umuman yo'q bo'lsa, bu admin ma'lumot bo'shlig'i, agentning
+// aybi emas — shuning uchun bloklanmaydi (gpsOk = null).
 
 ### 6.9 Infratuzilma (audit, outbox, import)
 
@@ -658,7 +678,7 @@ model ImportJob {
 ### 7.3 Sinxronizatsiya (offline) — batafsil 9-bo'limda
 
 `GET /sync/pull?since=<cursor>` — katalog, narx, mijoz, marshrut, qoldiq delta'sini qaytaradi.
-`POST /sync/push` — 20 tadan guruhlangan hujjatlar, har biri `clientId` bilan, javob: `ACCEPTED | DUPLICATE | ADJUSTED | ON_HOLD | REJECTED`.
+`POST /sync/push` — 20 tadan guruhlangan hujjatlar, har biri `clientId` bilan, javob: `ACCEPTED | DUPLICATE | ADJUSTED | REJECTED`.
 
 ---
 
@@ -666,8 +686,10 @@ model ImportJob {
 
 ### 8.1 Buyurtma yaratish (F-M04)
 
-- Yaratuvchi: agent (mobil), operator (web).
-- Yaratishda kredit limiti va muddati o'tgan qarz tekshiriladi → limit oshsa `ON_HOLD`, supervayzer tasdig'i kerak.
+- Yaratuvchi: agent (mobil), direktor/admin (web).
+- Kredit limiti va ON_HOLD tasdiqlash bosqichi loyihadan olib tashlandi (soddalashtirish) — yangi buyurtma to'g'ridan-to'g'ri `SUBMITTED` holatida yaratiladi, keyin bitta oddiy `CONFIRMED` bosqichi bilan tasdiqlanadi (`orders.update` huquqi kifoya).
+- Mijoz qo'lda bloklangan bo'lsa (`isBlocked`), buyurtma yaratish butunlay rad etiladi — limbo holatga o'tkazilmaydi.
+- Agent qadoqlanган miqdorni tanlaganda, tanlangan mahsulot ombordagi qoldiqdan oshsa, mini-app darhol aniq raqam bilan ogohlantiradi ("Omborda N ta mavjud, iltimos tovar sonini kamaytiring") va saqlash tugmasi bloklanadi — real rezervatsiya esa hamon tasdiqlash bosqichida bo'ladi (8.3).
 - Oxirgi buyurtmani bir tugma bilan takrorlash.
 - Qatorda qadoq birligi tanlanadi (dona/blok/quti) — miqdor avtomatik bazaviy birlikka o'giriladi.
 
@@ -681,7 +703,7 @@ Buyurtma `CONFIRMED` bo'lganda qoldiq rezervga o'tadi (`StockMovement type=RESER
 
 ### 8.4 To'lovni taqsimlash — FIFO (F-M05-003)
 
-To'lov kelganda eng eski ochiq fakturadan boshlab avtomatik taqsimlanadi (`PaymentAllocation` yozuvlari yaratiladi). Qolgan summa bo'lsa — mijoz balansiga avans sifatida tushadi. Operator qo'lda taqsimlashni o'zgartira oladi.
+To'lov kelganda eng eski ochiq fakturadan boshlab avtomatik taqsimlanadi (`PaymentAllocation` yozuvlari yaratiladi). Qolgan summa bo'lsa — mijoz balansiga avans sifatida tushadi. Kassir/direktor qo'lda taqsimlashni o'zgartira oladi.
 
 ### 8.5 Mijoz balansi
 
@@ -702,13 +724,12 @@ Raqamlar kompaniya doirasida ketma-ket va uzluksiz. Bekor qilingan hujjat raqami
 
 ```
 DRAFT ──► SUBMITTED ──► CONFIRMED ──► DELIVERED ──► CLOSED
-              │              │
-              ▼              ▼
-          ON_HOLD ──────► CONFIRMED (supervayzer tasdig'idan keyin)
               │
               ▼
           CANCELLED
 ```
+
+ON_HOLD holati (kredit limiti/supervayzer tasdig'i) soddalashtirish bosqichida olib tashlandi — `SUBMITTED` → `CONFIRMED` bitta oddiy bosqich.
 
 `PICKING`/`SHIPPED` oraliq holatlari va ekspeditor jarayoni — `[v1.1]` (logistika moduli).
 
@@ -763,7 +784,7 @@ DRAFT ──► SUBMITTED ──► CONFIRMED ──► DELIVERED ──► CLOS
 
 **Ikkinchi qator:** Chapda — oxirgi 30 kun aylanma grafigi. O'ngda — bugungi agentlar jadvali (tashrif reja/fakt, buyurtma, summa).
 
-**Uchinchi qator:** Tasdiqlash kutayotgan buyurtmalar (`ON_HOLD`) — darhol harakat tugmasi bilan. Eng katta 10 qarzdor ro'yxati.
+**Uchinchi qator:** Eng katta 10 qarzdor ro'yxati. (Tasdiqlash kutayotgan buyurtmalar/`ON_HOLD` kartasi soddalashtirish bosqichida olib tashlandi — endi barcha buyurtmalar bitta oddiy tasdiqlash bosqichidan o'tadi, 8.1.)
 
 ### 9.4 Agent ilovasi (Telegram Mini App) — to'liq ekranlar
 
@@ -783,11 +804,11 @@ DRAFT ──► SUBMITTED ──► CONFIRMED ──► DELIVERED ──► CLOS
 └─────────────────────────────┘
 ```
 
-**Ekran 2 — Marshrut.** Nuqtalar ro'yxati: nom, masofa, holat (✅/⏳), qarz summasi qizil rangda.
+**Ekran 2 — Marshrut.** Sarlavha ostida kun nomi **va sana** (masalan "Dushanba, 06.08.2026"). Nuqtalar ro'yxati: nom, masofa, holat (✅/⏳), qarz summasi qizil rangda. Barcha nuqtalar GPS-tasdiqlangan tashrif bilan yopilgach — **"Marshrutni tugatish"** tugmasi paydo bo'ladi (server har bir bekatni qayta tekshiradi, birortasi yetishmasa aniq ro'yxat bilan rad javobi qaytaradi).
 
-**Ekran 3 — Tashrif.** GPS avtomatik olinadi → 150m'dan uzoq bo'lsa sabab so'raladi. Mijoz nomi, joriy qarzi katta shriftda, oxirgi buyurtma sanasi. Ikki tugma: `Buyurtma olish` · `Buyurtmasiz ketish`.
+**Ekran 3 — Tashrif.** Yandex xaritada nuqta va agentning joriy joylashuvi ko'rsatiladi. GPS avtomatik olinadi → 150m radiusdan tashqarida bo'lsa, tugmalar butunlay bloklanadi (qat'iy qoida — sababli o'tib bo'lmaydi, 9.4-follow-up). Nuqtada koordinata umuman ro'yxatga olinmagan bo'lsa, bu holat tekshirilmaydi va bloklanmaydi. Mijoz nomi, joriy qarzi katta shriftda, oxirgi buyurtma sanasi. Ikki tugma: `Buyurtma olish` · `Buyurtmasiz ketish`.
 
-**Ekran 4 — Buyurtma.** Yuqorida qidiruv + kategoriya filtri. Mahsulotlar kartochka ko'rinishida: rasm (majburiy ko'rinadi), nom, narx, qoldiq. Miqdor: `−` `12` `+` va qadoq tanlash. Pastda doimiy: `Jami: 1 240 000 so'm` va `SAQLASH`. Eng yuqorida — oxirgi buyurtmani takrorlash tugmasi.
+**Ekran 4 — Buyurtma.** Yuqorida qidiruv + kategoriya filtri. Mahsulotlar kartochka ko'rinishida: rasm (majburiy ko'rinadi), nom, narx, qoldiq. Miqdor: `−` `12` `+` va qadoq tanlash — kiritilgan miqdor ombordagi qoldiqdan oshsa, kartochka ostida qizil matn bilan aniq raqam ko'rsatiladi ("Omborda N ta mavjud, iltimos tovar sonini kamaytiring") va `SAQLASH` tugmasi bloklanadi. Pastda doimiy: `Jami: 1 240 000 so'm` va `SAQLASH`. Eng yuqorida — oxirgi buyurtmani takrorlash tugmasi.
 
 **Ekran 5 — To'lov.** Mijozning to'lanmagan fakturalari ro'yxati → summa kiritish → FIFO avtomatik taqsimlanadi → kvitansiya (Telegram orqali mijozga yuborish mumkin).
 
@@ -800,7 +821,7 @@ DRAFT ──► SUBMITTED ──► CONFIRMED ──► DELIVERED ──► CLOS
 
 ### 9.5 Dizayn tizimi
 
-shadcn/ui + Tailwind, ustiga Velto token qatlami (`packages/ui/tokens`). Ikonkalar — Lucide, bitta to'plamdan. Qorong'i rejim — `[v1.1]`.
+shadcn/ui + Tailwind, ustiga Velto token qatlami (`packages/ui/tokens`). Ikonkalar — Lucide, bitta to'plamdan. Qorong'i rejim — `[MVP-v1.0]` (3.2'da v1.1'dan ko'chirildi): yorug'/qorong'i/tizim, `next-themes` orqali, `class` strategiyasi, tanlov `localStorage`'da saqlanadi.
 
 ---
 
@@ -847,7 +868,7 @@ Hujjat yaratildi → clientId = uuidv4() → queue ga PENDING → UI darhol "saq
 Har 30 soniyada yoki aloqa paydo bo'lganda:
   → PENDING hujjatlar 20 tadan guruhlab yuboriladi
   → ACCEPTED/DUPLICATE → queue'dan o'chiriladi
-  → ADJUSTED/ON_HOLD → o'chiriladi + foydalanuvchiga xabar
+  → ADJUSTED → o'chiriladi + foydalanuvchiga xabar
   → REJECTED → FAILED, ekranda ko'rsatiladi, qo'lda qayta yuborish
   → xato bo'lsa: eksponensial kechikish (2s, 4s, 8s ... max 5 daq)
 ```
@@ -857,8 +878,8 @@ Har 30 soniyada yoki aloqa paydo bo'lganda:
 | Holat | Qoida |
 |---|---|
 | Offline'da narx eski bo'lgan buyurtma | **Server narxi ustun**, buyurtma qabul qilinadi, agentga xabar beriladi |
-| Qoldiq tugagan bo'lsa | `SUBMITTED` holatida qabul qilinadi, rezerv qilinmaydi, operator hal qiladi — buyurtma yo'qolmaydi |
-| Mijoz offline'da bloklangan edi | `ON_HOLD` bilan qabul qilinadi, supervayzer tasdig'i kerak |
+| Qoldiq tugagan bo'lsa | `SUBMITTED` holatida qabul qilinadi, rezerv qilinmaydi, direktor/admin hal qiladi — buyurtma yo'qolmaydi |
+| Mijoz offline'da bloklangan edi | `REJECTED` bilan rad etiladi, aniq xato ko'rsatiladi — hujjat FAILED sifatida ekranda qoladi, jimgina yo'qolmaydi |
 | Bir hujjat ikki marta yuborilgan | `clientId` bo'yicha rad etiladi (200 qaytariladi, xato emas) |
 
 **Asosiy tamoyil:** serverga yetib kelgan hujjat hech qachon jimgina yo'qolmaydi.
@@ -869,7 +890,7 @@ Har 30 soniyada yoki aloqa paydo bo'lganda:
 - [ ] Sinxronizatsiya o'rtasida aloqa uzildi → qayta ulanish → dublikat yo'q
 - [ ] Bir hujjat 3 marta yuborildi → serverda bitta
 - [ ] Offline'da narx eskirgan → server tuzatdi → agent xabar oldi
-- [ ] Offline'da mijoz bloklandi → buyurtma ON_HOLD, yo'qolmadi
+- [ ] Offline'da mijoz bloklandi → buyurtma REJECTED, aniq xato bilan ekranda qoladi, yo'qolmadi
 - [ ] Lokal baza to'ldi → eski ma'lumot tozalandi, navbat tegilmadi
 
 ---
@@ -906,7 +927,7 @@ Bir tomonlama: Velto → 1C. Format: CommerceML 2 (XML) + Excel muqobili. Ekspor
 | 1 | Loyiha skeleti, Prisma sxema, RLS, migratsiyalar, seed, CI | Baza tayyor, izolyatsiya testi o'tadi |
 | 2 | Auth, RBAC, refresh rotatsiya, audit interceptor | Kirish ishlaydi |
 | 3 | Katalog: mahsulot, qadoq, kategoriya, narx, rasm yuklash | Web'da katalog to'liq boshqariladi |
-| 4 | Mijozlar, nuqtalar, dublikat tekshiruv, kredit limiti, Excel import | Mijoz bazasi import qilinadi |
+| 4 | Mijozlar, nuqtalar, dublikat tekshiruv (telefon/koordinata/nom), Excel import | Mijoz bazasi import qilinadi |
 | 5 | Ombor: qoldiq, harakatlar, rezerv, qulflash. Xarid va qabul | Tovar kirim/chiqim ishlaydi |
 | 6 | Buyurtma jarayoni to'liq, hujjat raqamlash, faktura | Web'da buyurtma → yetkazish |
 | 7 | To'lov, taqsimlash, balans, aging, kassa smenasi | Qarzdorlik ishlaydi |
@@ -918,7 +939,7 @@ Har hafta oxirida: staging'ga deploy + o'zi agent sifatida sinab ko'rish.
 
 ### 11.4 Qabul mezonlari
 
-**Funksional:** agent 90s'da 5 qatorli buyurtma yaratadi · 10s'da web'da ko'rinadi · aviarejimdagi 20 buyurtma 30s'da yetadi · takroriy yuborish dublikat bermaydi · kredit limiti oshgan mijozga ON_HOLD · 1 500 000 so'm to'lov 3 fakturaga FIFO taqsimlanadi · aging 5 guruhda to'g'ri · konkurent buyurtmada biri rezerv oladi ikkinchisi ogohlantiriladi · 1000 mijoz+2000 mahsulot Excel'dan xatosiz import · hujjat raqamlari uzluksiz · 1C eksport fayli yuklanadi · barcha ekranlar 3 tilda.
+**Funksional:** agent 90s'da 5 qatorli buyurtma yaratadi · 10s'da web'da ko'rinadi · aviarejimdagi 20 buyurtma 30s'da yetadi · takroriy yuborish dublikat bermaydi · ombordagi qoldiqdan oshgan miqdorga aniq raqam bilan ogohlantirish · 1 500 000 so'm to'lov 3 fakturaga FIFO taqsimlanadi · aging 5 guruhda to'g'ri · konkurent buyurtmada biri rezerv oladi ikkinchisi ogohlantiriladi · 1000 mijoz+2000 mahsulot Excel'dan xatosiz import · hujjat raqamlari uzluksiz · 1C eksport fayli yuklanadi · har bir hisobot Excel'ga eksport qilinadi · 150m'dan uzoqda tashrif/marshrutni tugatish bloklanadi · barcha ekranlar 3 tilda.
 
 **Nofunksional:** API p95 <200ms o'qish / <500ms yozish · agent ilovasi 3G'da 3s'da ochiladi · offline qidiruv <100ms · 100 bir vaqtdagi agent yuk testi xatosiz · lokal baza <50MB.
 
@@ -928,7 +949,7 @@ Har hafta oxirida: staging'ga deploy + o'zi agent sifatida sinab ko'rish.
 
 ```
 Tenant: "Demo Distribution" (slug: demo) · Company: "Demo Savdo MChJ"
-7 foydalanuvchi (OWNER, SALES_DIRECTOR, OPERATOR, 2×SALES_AGENT, WAREHOUSE, CASHIER)
+6 foydalanuvchi (OWNER, SALES_DIRECTOR, 2×SALES_AGENT, WAREHOUSE, CASHIER)
 1 ombor · 120 mahsulot (rasm bilan), 5 kategoriya · 2 narx ro'yxati
 80 mijoz / 95 nuqta (Toshkent koordinatalari) · 5 marshrut · 30 kunlik tarixiy ma'lumot
 ```
@@ -974,7 +995,8 @@ Konteynerlar: `api` (3001), `worker`, `web` (3000), `miniapp` (3002), `postgres`
 | M01 Mijozlar | Nuqta fotosi (F-M01-011) |
 | M02 Katalog | Hajm bo'yicha narx zinapoyasi, mijoz toifasiga ko'ra yashirish (F-M02-007, 008) |
 | M04 Sotish | Oldindan buyurtma (preorder), buyurtma shabloni (F-M04-011, 012) |
-| UX | Qorong'i rejim |
+
+> **3.2:** "UX | Qorong'i rejim" qatori shu ro'yxatdan ko'chirildi — MVP-v1.0'ga muddatidan oldin qo'shildi, qarang 9.5.
 
 ### v1.2 — Komplayens va pul (8–10 hafta)
 
@@ -1113,7 +1135,7 @@ Har PR uchun kod ko'rib chiqish majburiy · SAST CI'da · yillik pentest (20+ mi
 
 | Daraja | Qamrov maqsadi | Nima tekshiriladi |
 |---|---|---|
-| Unit | ≥ 70% | Narx, chegirma, balans, kredit limiti kabi biznes qoidalari |
+| Unit | ≥ 70% | Narx, chegirma, balans, GPS radiusi kabi biznes qoidalari |
 | Integratsiya | Barcha kritik oqim | API + DB, tenant izolyatsiyasi |
 | E2E | 10 asosiy ssenariy | Buyurtma → yetkazish → to'lov |
 | Offline | Majburiy | Aloqa uzilishi, qayta ulanish, konflikt |

@@ -60,3 +60,43 @@ export class AccountBlockedException extends AppException {
     });
   }
 }
+
+export class PasswordResetCodeInvalidException extends AppException {
+  constructor(attemptsRemaining: number) {
+    super(
+      HttpStatus.BAD_REQUEST,
+      'AUTH_RESET_CODE_INVALID',
+      {
+        uz: "Kod noto'g'ri",
+        ru: 'Неверный код',
+        en: 'Invalid code',
+      },
+      { attemptsRemaining },
+    );
+  }
+}
+
+export class PasswordResetCodeExpiredException extends AppException {
+  constructor() {
+    super(HttpStatus.BAD_REQUEST, 'AUTH_RESET_CODE_EXPIRED', {
+      uz: "Kod muddati tugagan yoki so'ralmagan. Qaytadan so'rang",
+      ru: 'Код истёк или не запрашивался. Запросите новый',
+      en: 'Code expired or was never requested. Request a new one',
+    });
+  }
+}
+
+export class PasswordResetCooldownException extends AppException {
+  constructor(retryAfterSeconds: number) {
+    super(
+      HttpStatus.TOO_MANY_REQUESTS,
+      'AUTH_RESET_COOLDOWN',
+      {
+        uz: "SMS allaqachon yuborilgan. Birozdan so'ng qayta urining",
+        ru: 'SMS уже отправлена. Повторите чуть позже',
+        en: 'An SMS was already sent. Try again shortly',
+      },
+      { retryAfterSeconds },
+    );
+  }
+}

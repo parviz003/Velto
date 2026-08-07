@@ -4,6 +4,7 @@ import type { TenantClient } from '@velto/database';
 interface TenantStore {
   companyId: string;
   tx: TenantClient;
+  afterCommit: Array<() => unknown>;
 }
 
 const als = new AsyncLocalStorage<TenantStore>();
@@ -38,5 +39,19 @@ export const TenantContext = {
 
   get client(): TenantClient {
     return TenantContext.current.tx;
+  },
+
+  /**
+   * Registers a callback to run only once the current request's transaction
+   * has actually committed — for side effects (e.g. enqueueing a BullMQ job)
+   * that must never fire before the DB rows they reference are durably
+   * visible to other connections. Calling `queue.add()` directly inside the
+   * transaction risks a worker dequeuing and querying for a row before this
+   * same transaction's COMMIT lands, since the whole request runs inside one
+   * `TenantPrismaService.run()` call (TenantContextInterceptor) that only
+   * commits after the response is ready.
+   */
+  afterCommit(cb: () => unknown): void {
+    TenantContext.current.afterCommit.push(cb);
   },
 };

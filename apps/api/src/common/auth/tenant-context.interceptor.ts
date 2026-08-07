@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { firstValueFrom, from, type Observable } from 'rxjs';
+import { AuditLogService } from '../audit/audit-log.service';
 import { TenantPrismaService } from '../tenant/tenant-prisma.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator';
@@ -27,6 +28,7 @@ export class TenantContextInterceptor implements NestInterceptor {
   constructor(
     private readonly tenantPrisma: TenantPrismaService,
     private readonly reflector: Reflector,
+    private readonly auditLog: AuditLogService,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -76,6 +78,21 @@ export class TenantContextInterceptor implements NestInterceptor {
       ];
 
       if (requiredPermission && !permissions.includes(requiredPermission)) {
+        // SEC-020..024 / SEC-054: "ruxsat rad etilsa 403 + audit" — logged
+        // against the acting user themselves (there's no other natural
+        // entity for a denied permission check on an arbitrary route).
+        // Written in its own transaction (like AuthService.logFailedLogin):
+        // throwing here rolls back `tx`, which would take the audit row with it.
+        await this.tenantPrisma.run(payload.companyId, (auditTx) =>
+          this.auditLog.log(auditTx, {
+            companyId: payload.companyId,
+            userId: user.id,
+            action: 'auth.permission_denied',
+            entity: 'User',
+            entityId: user.id,
+            newValue: { permission: requiredPermission, method: request.method, path: request.url },
+          }),
+        );
         throw new PermissionDeniedException(requiredPermission);
       }
 

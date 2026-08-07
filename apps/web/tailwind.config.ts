@@ -1,10 +1,11 @@
 import type { Config } from 'tailwindcss';
+import tailwindcssAnimate from 'tailwindcss-animate';
 
 // Velto design tokens (9.5): shadcn/ui base + a thin token layer on top.
 // Semantic color usage per UX-002: red = debt/error, green = paid/ready,
 // yellow = pending.
 const config: Config = {
-  darkMode: ['class'], // infra only — dark mode itself is [v1.1], not enabled by default
+  darkMode: ['class'], // toggled via next-themes (light/dark/system, 9.5)
   content: ['./src/**/*.{ts,tsx}'],
   theme: {
     extend: {
@@ -54,7 +55,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [tailwindcssAnimate],
 };
 
 export default config;

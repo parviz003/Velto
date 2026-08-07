@@ -45,3 +45,29 @@ export async function withTenant<T>(
     return fn(tx);
   });
 }
+
+const SAVEPOINT_NAME_RE = /^[a-z][a-z0-9_]*$/;
+
+/**
+ * Runs `fn` inside a Postgres SAVEPOINT so a caught error (e.g. a unique
+ * violation used for idempotency) doesn't leave the *whole* surrounding
+ * transaction aborted — Postgres marks a transaction aborted (25P02) after
+ * any failed statement, and a plain try/catch around `fn` doesn't undo that
+ * server-side state, so every later query on the same `tx` would fail too.
+ * `ROLLBACK TO SAVEPOINT` undoes just `fn`'s work and lets the transaction
+ * keep going.
+ */
+export async function withSavepoint<T>(tx: TenantClient, name: string, fn: () => Promise<T>): Promise<T> {
+  if (!SAVEPOINT_NAME_RE.test(name)) {
+    throw new Error(`withSavepoint: "${name}" is not a safe savepoint identifier`);
+  }
+  await tx.$executeRawUnsafe(`SAVEPOINT ${name}`);
+  try {
+    const result = await fn();
+    await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
+    return result;
+  } catch (err) {
+    await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
+    throw err;
+  }
+}

@@ -24,6 +24,12 @@ BEGIN
 END
 $$;
 
+-- `prisma migrate reset` drops and recreates the public schema, which does
+-- not carry over USAGE to velto_system — without this, every unqualified
+-- query from that role fails with "relation does not exist" (Postgres hides
+-- the real "permission denied for schema" behind that message when the
+-- role can't even see the schema to resolve the name).
+GRANT USAGE ON SCHEMA public TO velto_system;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO velto_system;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO velto_system;
 

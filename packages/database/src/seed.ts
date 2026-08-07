@@ -93,7 +93,6 @@ async function main() {
       tenantId: tenant.id,
       name: 'Demo Savdo MChJ',
       legalName: '"Demo Savdo" Mas’uliyati Cheklangan Jamiyati',
-      tin: '304123456',
       phone: '+998712001122',
       address: 'Toshkent sh., Chilonzor tumani',
       currency: 'UZS',
@@ -116,7 +115,7 @@ async function main() {
       data: { companyId: company.id, name: 'Asosiy ombor', address: 'Toshkent sh., Chilonzor tumani' },
     });
     const { products, packagingsByProduct } = await seedCatalog(tx, company.id);
-    await receiveInitialStock(tx, company.id, warehouse.id, products);
+    const stockLedger = await receiveInitialStock(tx, company.id, warehouse.id, products);
     const priceLists = await seedPriceLists(tx, company.id, products);
     const { outlets } = await seedCustomers(tx, company.id, priceLists);
     const routes = await seedRoutes(tx, company.id, users.agents, outlets);
@@ -126,6 +125,7 @@ async function main() {
       outlets,
       products,
       packagingsByProduct,
+      stockLedger,
     });
     void routes;
   });
@@ -135,16 +135,23 @@ async function main() {
 
 // --- Roles & users -----------------------------------------------------
 
+// 4.1 (post-simplification): trimmed from 9 to 6 system roles. SUPERVISOR
+// (permissions were a near-subset of SALES_DIRECTOR — no persona in 4.2, and
+// the ICP's 8-40 agents are manageable by one director), OPERATOR (phone-order
+// channel — folded into SALES_DIRECTOR/OWNER taking calls directly), and
+// VIEWER (no persona, no workflow depends on read-only access) were dropped
+// to keep the role list unambiguous for non-technical owners. ACCOUNTANT was
+// briefly dropped too (3.4) but restored per customer request. OWNER/
+// SALES_DIRECTOR/SALES_AGENT role *codes* are unchanged (business logic keys
+// off them — see users.service.ts, cash-sessions.service.ts) — only the
+// display name changed (Admin / Director / Agent).
 const SYSTEM_ROLES: { code: string; name: string }[] = [
-  { code: 'OWNER', name: 'Egasi' },
-  { code: 'SALES_DIRECTOR', name: 'Savdo direktori' },
-  { code: 'SUPERVISOR', name: 'Supervayzer' },
-  { code: 'SALES_AGENT', name: 'Savdo agenti' },
-  { code: 'OPERATOR', name: 'Operator' },
+  { code: 'OWNER', name: 'Admin' },
+  { code: 'SALES_DIRECTOR', name: 'Director' },
+  { code: 'SALES_AGENT', name: 'Agent' },
   { code: 'WAREHOUSE', name: 'Omborchi' },
   { code: 'CASHIER', name: 'Kassir' },
   { code: 'ACCOUNTANT', name: 'Buxgalter' },
-  { code: 'VIEWER', name: 'Kuzatuvchi' },
 ];
 
 async function seedRoles(tx: TenantClient, companyId: string) {
@@ -165,11 +172,13 @@ const PERMISSION_DEFS: { module: string; actions: string[] }[] = [
   { module: 'customers', actions: ['read', 'create', 'update', 'delete'] },
   { module: 'catalog', actions: ['read', 'create', 'update', 'delete'] },
   { module: 'stock', actions: ['read', 'receive', 'adjust'] },
-  { module: 'orders', actions: ['read', 'create', 'update', 'approve', 'cancel'] },
+  { module: 'orders', actions: ['read', 'create', 'update', 'cancel'] },
   { module: 'invoices', actions: ['read'] },
   { module: 'payments', actions: ['read', 'create'] },
+  { module: 'cash', actions: ['read', 'open', 'close'] },
+  { module: 'routes', actions: ['read', 'create', 'update'] },
   { module: 'field', actions: ['read', 'create'] },
-  { module: 'purchases', actions: ['read', 'create', 'receive'] },
+  { module: 'purchases', actions: ['read', 'create', 'update', 'receive'] },
   { module: 'reports', actions: ['read', 'export'] },
   { module: 'users', actions: ['read', 'create', 'update'] },
   { module: 'roles', actions: ['read'] },
@@ -182,34 +191,27 @@ const ROLE_PERMISSIONS: Record<string, string[] | 'ALL'> = {
   OWNER: 'ALL',
   SALES_DIRECTOR: [
     'customers.read', 'customers.update', 'catalog.read', 'stock.read',
-    'orders.read', 'orders.approve', 'invoices.read', 'payments.read',
-    'field.read', 'reports.read', 'reports.export', 'users.read',
-    'users.create', 'users.update', 'roles.read',
-  ],
-  SUPERVISOR: [
-    'customers.read', 'catalog.read', 'stock.read', 'orders.read',
-    'orders.approve', 'field.read', 'field.create', 'reports.read',
+    'orders.read', 'orders.update', 'invoices.read', 'payments.read',
+    'routes.read', 'routes.create', 'routes.update', 'field.read',
+    'reports.read', 'reports.export', 'users.read', 'users.create',
+    'users.update', 'roles.read',
   ],
   SALES_AGENT: [
     'customers.read', 'catalog.read', 'stock.read', 'orders.read',
-    'orders.create', 'payments.create', 'field.read', 'field.create',
-  ],
-  OPERATOR: [
-    'customers.read', 'customers.create', 'catalog.read', 'stock.read',
-    'orders.read', 'orders.create', 'orders.update',
+    'orders.create', 'payments.create', 'payments.read', 'invoices.read', 'routes.read', 'field.read', 'field.create',
   ],
   WAREHOUSE: [
     'catalog.read', 'stock.read', 'stock.receive', 'stock.adjust',
-    'purchases.read', 'purchases.create', 'purchases.receive',
+    'purchases.read', 'purchases.create', 'purchases.update', 'purchases.receive',
+    'orders.read', 'orders.update', // marks CONFIRMED orders as DELIVERED
   ],
-  CASHIER: ['customers.read', 'invoices.read', 'payments.read', 'payments.create'],
+  CASHIER: [
+    'customers.read', 'invoices.read', 'payments.read', 'payments.create',
+    'cash.read', 'cash.open', 'cash.close',
+  ],
   ACCOUNTANT: [
-    'customers.read', 'invoices.read', 'payments.read', 'reports.read',
+    'customers.read', 'invoices.read', 'payments.read', 'cash.read', 'reports.read',
     'reports.export', 'integrations.export1c',
-  ],
-  VIEWER: [
-    'customers.read', 'catalog.read', 'stock.read', 'orders.read',
-    'invoices.read', 'payments.read', 'field.read', 'reports.read',
   ],
 };
 
@@ -259,7 +261,6 @@ async function seedUsers(tx: TenantClient, companyId: string, roles: Record<stri
 
   const owner = await createUser('Dilshod', 'Rashidov', '+998901110001', 'OWNER');
   const salesDirector = await createUser('Nodira', 'Karimova', '+998901110002', 'SALES_DIRECTOR');
-  const operator = await createUser('Malika', 'Yusupova', '+998901110003', 'OPERATOR');
   const agent1 = await createUser('Anvar', 'Tursunov', '+998901110004', 'SALES_AGENT');
   const agent2 = await createUser('Sardor', 'Ergashev', '+998901110005', 'SALES_AGENT');
   const warehouseUser = await createUser('Jasur', 'Xolmatov', '+998901110006', 'WAREHOUSE');
@@ -268,7 +269,6 @@ async function seedUsers(tx: TenantClient, companyId: string, roles: Record<stri
   return {
     owner,
     salesDirector,
-    operator,
     warehouseUser,
     cashier,
     agents: [agent1, agent2],
@@ -328,9 +328,11 @@ async function receiveInitialStock(
   companyId: string,
   warehouseId: string,
   products: { id: string }[],
-) {
+): Promise<Record<string, number>> {
+  const ledger: Record<string, number> = {};
   for (const product of products) {
     const qty = 500 + rand(1500);
+    ledger[product.id] = qty;
     await tx.stockMovement.create({
       data: {
         companyId,
@@ -348,6 +350,7 @@ async function receiveInitialStock(
       create: { productId: product.id, warehouseId, onHand: qty, reserved: 0 },
     });
   }
+  return ledger;
 }
 
 async function seedPriceLists(tx: TenantClient, companyId: string, products: { id: string }[]) {
@@ -384,14 +387,12 @@ async function seedCustomers(
         companyId,
         code: `CUST-${String(i).padStart(4, '0')}`,
         name,
-        tin: Math.random() > 0.3 ? String(300000000 + rand(90000000)) : null,
         phone: `+99890${String(2000000 + rand(7000000)).padStart(7, '0')}`,
         contactPerson: (() => {
           const firstName = pick(FIRST_NAMES_M.concat(FIRST_NAMES_F));
           return `${firstName} ${lastNameFor(firstName)}`;
         })(),
         priceListId: priceList.id,
-        creditLimit: round2(pick([0, 500000, 1000000, 2000000, 5000000])),
         paymentTermDays: pick([0, 7, 14, 30]),
       },
     });
@@ -469,6 +470,7 @@ async function seedHistory(
     outlets: { id: string; customerId: string }[];
     products: { id: string; vatRate: number }[];
     packagingsByProduct: Record<string, { id: string; qtyInBaseUnit: number }[]>;
+    stockLedger: Record<string, number>;
   },
 ) {
   let soSeq = 1;
@@ -516,12 +518,27 @@ async function seedHistory(
           lineTotal: number;
         }[] = [];
         for (let l = 0; l < lineCount; l++) {
-          const product = pick(ctx.products);
-          const packaging = pick(ctx.packagingsByProduct[product.id]!);
-          const qty = 1 + rand(20);
+          // Only ever sell what the ledger says is actually on hand — the
+          // seed used to issue random qty*packaging combinations without
+          // checking availability, which drove several SKUs' onHand
+          // negative (a single "quti" line could consume 96x its qty).
+          const productsInStock = ctx.products.filter((p) => (ctx.stockLedger[p.id] ?? 0) > 0);
+          if (productsInStock.length === 0) break;
+
+          const product = pick(productsInStock);
+          const affordablePackagings = ctx.packagingsByProduct[product.id]!.filter(
+            (p) => ctx.stockLedger[product.id]! >= p.qtyInBaseUnit,
+          );
+          if (affordablePackagings.length === 0) continue;
+
+          const packaging = pick(affordablePackagings);
+          const maxQty = Math.floor(ctx.stockLedger[product.id]! / packaging.qtyInBaseUnit);
+          const qty = 1 + rand(Math.min(20, maxQty));
           const unitPrice = round2(2000 + rand(20000));
           const discountPct = pick([0, 0, 0, 5]);
           const lineTotal = round2(qty * unitPrice * (1 - discountPct / 100) * (1 + product.vatRate / 100));
+
+          ctx.stockLedger[product.id]! -= qty * packaging.qtyInBaseUnit;
           lines.push({
             productId: product.id,
             packagingId: packaging.id,
@@ -532,6 +549,7 @@ async function seedHistory(
             lineTotal,
           });
         }
+        if (lines.length === 0) continue;
 
         const orderTotal = round2(lines.reduce((sum, l) => sum + l.lineTotal, 0));
         const order = await tx.salesOrder.create({
@@ -541,6 +559,7 @@ async function seedHistory(
             customerId: outlet.customerId,
             outletId: outlet.id,
             agentId: agent.id,
+            warehouseId: ctx.warehouseId,
             status: OrderStatus.DELIVERED,
             createdAt: startedAt,
             lines: { create: lines },
@@ -626,6 +645,27 @@ async function seedHistory(
       }
     }
   }
+
+  // This function numbers documents with its own local counters instead of
+  // apps/api's DocumentNumberingService (packages/database can't depend on
+  // an apps/api NestJS service). Sync DocumentCounter to match what was
+  // actually used, so the first real order created through the API
+  // continues the sequence instead of colliding with seeded numbers.
+  await tx.documentCounter.upsert({
+    where: { companyId_docType_year: { companyId, docType: 'SO', year } },
+    update: { lastNumber: soSeq - 1 },
+    create: { companyId, docType: 'SO', year, lastNumber: soSeq - 1 },
+  });
+  await tx.documentCounter.upsert({
+    where: { companyId_docType_year: { companyId, docType: 'INV', year } },
+    update: { lastNumber: invSeq - 1 },
+    create: { companyId, docType: 'INV', year, lastNumber: invSeq - 1 },
+  });
+  await tx.documentCounter.upsert({
+    where: { companyId_docType_year: { companyId, docType: 'PAY', year } },
+    update: { lastNumber: paySeq - 1 },
+    create: { companyId, docType: 'PAY', year, lastNumber: paySeq - 1 },
+  });
 }
 
 main()

@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/node';
 import type { Response } from 'express';
 import type { ApiErrorBody, LocalizedMessage } from '../errors/app-exception';
 
@@ -35,6 +36,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     this.logger.error(exception instanceof Error ? exception.stack : exception);
+    // No-op if SENTRY_DSN wasn't set at bootstrap (main.ts) — only truly
+    // unexpected errors are reported, not routine 4xx HttpExceptions above.
+    Sentry.captureException(exception);
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json(this.normalize(HttpStatus.INTERNAL_SERVER_ERROR, null));
   }
 

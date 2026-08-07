@@ -44,7 +44,6 @@ model Company {
   tenantId       String   @db.Uuid
   name           String
   legalName      String?
-  tin            String? // INN
   phone          String?
   address        String?
   currency       String   @default("UZS")
@@ -71,12 +70,16 @@ model Company {
   payments          Payment[]
   cashSessions      CashSession[]
   routes            Route[]
+  routeRuns         RouteRun[]
   visits            Visit[]
   suppliers         Supplier[]
   purchaseOrders    PurchaseOrder[]
   auditLogs         AuditLog[]
   outboxEvents      OutboxEvent[]
   importJobs        ImportJob[]
+  exportJobs        ExportJob[]
+  documentCounters  DocumentCounter[]
+  notifications     Notification[]
 
   @@index([tenantId])
 }
@@ -106,6 +109,8 @@ model User {
   agentVisits       Visit[]         @relation("AgentVisits")
   auditLogs         AuditLog[]
   purchaseOrders    PurchaseOrder[] @relation("PurchaseOrderCreatedBy")
+  exportJobs        ExportJob[]
+  notifications     Notification[]
 
   @@unique([companyId, phone])
   @@unique([telegramId])
@@ -200,11 +205,9 @@ model Customer {
   companyId       String    @db.Uuid
   code            String
   name            String
-  tin             String?
   phone           String?
   contactPerson   String?
   priceListId     String?   @db.Uuid
-  creditLimit     Decimal   @default(0) @db.Decimal(18, 2)
   paymentTermDays Int       @default(0)
   isBlocked       Boolean   @default(false)
   blockReason     String?
@@ -222,9 +225,16 @@ model Customer {
   invoices    Invoice[]
   payments    Payment[]
 
-  @@unique([companyId, code])
+  // Uniqueness on `code` only applies to live rows — enforced by a partial
+  // index in prisma/migrations/*_soft_delete_partial_unique (Prisma's schema
+  // DSL can't express `WHERE "deletedAt" IS NULL`), so a soft-deleted
+  // customer's code can be reused. This plain index just keeps lookups fast.
+  @@index([companyId, code])
   @@index([companyId, name])
-  @@index([companyId, tin])
+  // F-M01 (6.3) name-similarity duplicate detection (pg_trgm) — declared here
+  // (not hand-written SQL) so Prisma's migration diff manages it and stops
+  // proposing to drop it on every subsequent `migrate dev`.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
 }
 
 model Outlet {
@@ -306,7 +316,9 @@ model Product {
   invoiceLines       InvoiceLine[]
   purchaseOrderLines PurchaseOrderLine[]
 
-  @@unique([companyId, sku])
+  // Same partial-unique-index note as Customer.code above — see
+  // prisma/migrations/*_soft_delete_partial_unique.
+  @@index([companyId, sku])
   @@index([companyId, name])
   @@index([companyId, barcode])
 }
@@ -381,6 +393,7 @@ model Warehouse {
   stockLevels    StockLevel[]
   stockMovements StockMovement[]
   purchaseOrders PurchaseOrder[]
+  salesOrders    SalesOrder[]
 
   @@index([companyId])
 }
@@ -432,7 +445,6 @@ model StockMovement {
 enum OrderStatus {
   DRAFT
   SUBMITTED
-  ON_HOLD
   CONFIRMED
   SHIPPED
   DELIVERED
@@ -441,22 +453,27 @@ enum OrderStatus {
 }
 
 model SalesOrder {
-  id         String      @id @default(uuid()) @db.Uuid
-  companyId  String      @db.Uuid
-  number     String // SO-2026-000123
-  customerId String      @db.Uuid
-  outletId   String?     @db.Uuid
-  agentId    String?     @db.Uuid
-  status     OrderStatus @default(DRAFT)
-  clientId   String?     @unique // offline idempotentlik kaliti
-  note       String?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  id          String      @id @default(uuid()) @db.Uuid
+  companyId   String      @db.Uuid
+  number      String // SO-2026-000123
+  customerId  String      @db.Uuid
+  outletId    String?     @db.Uuid
+  agentId     String?     @db.Uuid
+  // Not in the TZ's 6.6 schema, but stock reservation (8.3) is inherently
+  // per-warehouse (StockLevel/StockMovement are keyed by warehouseId) —
+  // required infrastructure the doc's schema section omitted.
+  warehouseId String      @db.Uuid
+  status      OrderStatus @default(DRAFT)
+  clientId    String?     @unique // offline idempotentlik kaliti
+  note        String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
-  company  Company  @relation(fields: [companyId], references: [id])
-  customer Customer @relation(fields: [customerId], references: [id])
-  outlet   Outlet?  @relation(fields: [outletId], references: [id])
-  agent    User?    @relation("AgentOrders", fields: [agentId], references: [id])
+  company   Company   @relation(fields: [companyId], references: [id])
+  customer  Customer  @relation(fields: [customerId], references: [id])
+  outlet    Outlet?   @relation(fields: [outletId], references: [id])
+  agent     User?     @relation("AgentOrders", fields: [agentId], references: [id])
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id])
 
   lines    SalesOrderLine[]
   invoices Invoice[]
@@ -602,6 +619,11 @@ model CashSession {
   company Company @relation(fields: [companyId], references: [id])
   user    User    @relation(fields: [userId], references: [id])
 
+  // "One open shift per user" is enforced by a partial unique index in
+  // prisma/migrations/*_cash_session_one_open_per_user (WHERE "closedAt" IS
+  // NULL — Prisma's schema DSL can't express that), matching the
+  // soft-delete partial-unique pattern above on Customer/Product. This plain
+  // index just keeps lookups fast.
   @@index([companyId, userId])
 }
 
@@ -621,8 +643,25 @@ model Route {
   company Company     @relation(fields: [companyId], references: [id])
   agent   User        @relation("AgentRoutes", fields: [agentId], references: [id])
   stops   RouteStop[]
+  runs    RouteRun[]
 
   @@index([companyId, agentId])
+}
+
+/** One row per calendar-day occurrence of a recurring Route (9.4-follow-up: "marshrutni tugatish") — completedAt is set only once every stop has a GPS-verified Visit for that day. */
+model RouteRun {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  routeId     String    @db.Uuid
+  date        DateTime  @db.Date
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id])
+  route   Route   @relation(fields: [routeId], references: [id])
+
+  @@unique([routeId, date])
+  @@index([companyId])
 }
 
 model RouteStop {
@@ -653,8 +692,10 @@ model Visit {
   endedAt       DateTime?
   latitude      Decimal      @db.Decimal(10, 7)
   longitude     Decimal      @db.Decimal(10, 7)
-  gpsOk         Boolean // 150m radiusda bo'lganmi
-  reasonIfFar   String? // agar 150m'dan uzoq bo'lsa
+  // null = outlet has no registered coordinates, so the check couldn't run
+  // (allowed through, not blocked — see visits.service.ts); true/false = a
+  // real 150m-radius check was performed.
+  gpsOk         Boolean?
   outcome       VisitOutcome
   noOrderReason String?
   clientId      String?      @unique
@@ -679,7 +720,6 @@ model Supplier {
   id        String    @id @default(uuid()) @db.Uuid
   companyId String    @db.Uuid
   name      String
-  tin       String?
   phone     String?
   address   String?
   isActive  Boolean   @default(true)
@@ -790,4 +830,76 @@ model ImportJob {
   company Company @relation(fields: [companyId], references: [id])
 
   @@index([companyId, status])
+}
+
+// 11.1: "Buxgalter /export/1c'da davrni tanlaydi -> fayl BullMQ orqali fon
+// rejimida generatsiya qilinadi -> yuklab olinadi" — mirrors ImportJob's
+// lightweight job-tracking shape (free-form `type`/`status` strings) rather
+// than a fully domain-modeled table, since this is job-queue bookkeeping,
+// not a business document. `fileUrl` is null until the background worker
+// finishes; `errorLog` also doubles as a non-fatal warnings slot (e.g.
+// products missing `externalCode`, still exported by falling back to `sku`)
+// even on a DONE job, not only on FAILED.
+model ExportJob {
+  id          String   @id @default(uuid()) @db.Uuid
+  companyId   String   @db.Uuid
+  type        String // "1c"
+  format      String // "XML" | "EXCEL"
+  periodFrom  DateTime
+  periodTo    DateTime
+  status      String // PENDING PROCESSING DONE FAILED
+  fileUrl     String?
+  errorLog    Json?
+  requestedBy String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+  user    User?   @relation(fields: [requestedBy], references: [id])
+
+  @@index([companyId, status])
+}
+
+// M14 (5.3: "In-app + Telegram"). `title`/`message` are LocalizedMessage
+// JSON ({uz, ru, en} — the same trilingual shape as AppException's error
+// body, 7.1) so the web UI can render whichever language it's set to;
+// Telegram delivery (NotificationsService) is best-effort and always uses
+// `uz` since there's no per-user locale preference stored anywhere in the
+// schema. `entityType`/`entityId` let the UI deep-link to what triggered it
+// (e.g. an approved order) without a per-notification-type
+// table.
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  companyId   String    @db.Uuid
+  recipientId String    @db.Uuid
+  type        String // "order.on_hold" | "order.approved"
+  title       Json
+  message     Json
+  entityType  String?
+  entityId    String?   @db.Uuid
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  company   Company @relation(fields: [companyId], references: [id])
+  recipient User    @relation(fields: [recipientId], references: [id])
+
+  @@index([companyId, recipientId, readAt])
+}
+
+// 8.6: sequential, gapless-per-cancellation document numbering
+// ("SO-2026-000123"), scoped per company/docType/year. Not in the TZ's
+// explicit schema (6.x) but required infrastructure for that section — a
+// plain "select max + 1" would race under concurrent order creation, so
+// this is incremented atomically via `INSERT ... ON CONFLICT DO UPDATE` in
+// apps/api's DocumentNumberingService.
+model DocumentCounter {
+  companyId  String   @db.Uuid
+  docType    String // "SO", "INV", "PAY", "PO"
+  year       Int
+  lastNumber Int      @default(0)
+  updatedAt  DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@id([companyId, docType, year])
 }
